@@ -8,10 +8,10 @@
     },
     {
         "Model": "DNN",
-        "MAE": 49.719,
-        "RMSE": 71.1339,
-        "MAPE (%)": 51.62,
-        "R2_Score": 0.8881
+        "MAE": 53.3924,
+        "RMSE": 74.8825,
+        "MAPE (%)": 65.3,
+        "R2_Score": 0.876
     },
     {
         "Model": "Random Forest",
