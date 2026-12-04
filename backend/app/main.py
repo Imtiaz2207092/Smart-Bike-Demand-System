@@ -23,6 +23,9 @@ from app.services.station_snapshot_collector import (
 
 
 Base.metadata.create_all(bind=engine)
+# create_all does not add indexes when the observation table already exists.
+for index in StationInventoryObservation.__table__.indexes:
+    index.create(bind=engine, checkfirst=True)
 
 logger = logging.getLogger(__name__)
 

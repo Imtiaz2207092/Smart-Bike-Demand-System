@@ -1101,6 +1101,13 @@ button {
   font-size: 9px;
 }
 
+.station-forecast-method {
+  color: #78867d;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
 .station-forecast-summary {
   display: flex;
   align-items: center;
@@ -1350,6 +1357,119 @@ button {
 .forecast-redistribution-panel > .section-heading {
   align-items: flex-start;
   margin-bottom: 21px;
+}
+
+.forecast-quality-panel {
+  margin-top: 14px;
+  padding: 21px;
+}
+
+.forecast-quality-panel > .section-heading {
+  align-items: flex-start;
+  margin-bottom: 16px;
+}
+
+.forecast-quality-results {
+  display: grid;
+  gap: 12px;
+}
+
+.forecast-quality-state {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid #e6ece6;
+  border-radius: 10px;
+  background: #f8faf7;
+}
+
+.forecast-quality-state strong {
+  color: #52665a;
+  font-size: 10px;
+}
+
+.forecast-quality-state span,
+.forecast-quality-state small {
+  color: #829087;
+  font-size: 9px;
+}
+
+.quality-state-reviewable {
+  border-color: #dcecdf;
+  background: #f1f8f0;
+}
+
+.forecast-quality-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 9px;
+}
+
+.forecast-quality-classes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 9px;
+}
+
+.forecast-quality-classes > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+  padding: 10px 12px;
+  border: 1px solid #e9eee9;
+  border-radius: 10px;
+  background: #fbfcfa;
+  color: #78867d;
+  font-size: 9px;
+}
+
+.forecast-quality-classes strong {
+  flex-basis: 100%;
+  color: #46584c;
+  font-size: 10px;
+}
+
+.station-forecast-plan-panel {
+  margin-bottom: 14px;
+}
+
+.station-forecast-plan-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.station-forecast-plan-toolbar p {
+  margin: 0;
+  color: #78867d;
+  font-size: 10px;
+}
+
+.forecast-plan-unmatched {
+  display: grid;
+  gap: 5px;
+  margin-top: 10px;
+  color: #8a7960;
+  font-size: 9px;
+}
+
+.forecast-plan-skipped {
+  margin-top: 10px;
+  color: #78867d;
+  font-size: 9px;
+}
+
+.forecast-plan-skipped summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.forecast-plan-skipped ul {
+  display: grid;
+  gap: 4px;
+  margin: 7px 0 0;
+  padding-left: 18px;
 }
 
 .forecast-panel-badge {
@@ -2444,6 +2564,11 @@ button {
   .forecast-transfer-row {
     grid-template-columns: minmax(0, 1fr) 58px minmax(0, 1fr);
     gap: 5px;
+  }
+
+  .station-forecast-plan-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .forecast-transfer-middle strong {

@@ -12,6 +12,10 @@ class StationInventoryObservation(Base):
             "station_id",
             "recorded_at",
         ),
+        Index(
+            "ix_station_inventory_recorded_at",
+            "recorded_at",
+        ),
     )
 
     id = Column(Integer, primary_key=True)

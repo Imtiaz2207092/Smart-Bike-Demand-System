@@ -30,6 +30,15 @@ export async function getStationInventoryForecast() {
   throw new Error('The station forecast API returned an unexpected response.')
 }
 
+export async function getStationForecastQuality() {
+  const response = await getJson(
+    '/stations/forecast/quality',
+    'station forecast quality'
+  )
+  if (response && typeof response.status === 'string') return response
+  throw new Error('The station forecast quality API returned an unexpected response.')
+}
+
 export async function getModelComparison() {
   return getJson('/models/comparison', 'model comparison')
 }
@@ -64,4 +73,13 @@ export async function getForecastRedistribution(payload) {
   }
 
   return response.json()
+}
+
+export async function getStationForecastRedistribution() {
+  const response = await getJson(
+    '/api/redistribution/forecast/stations',
+    'station forecast transfer plan'
+  )
+  if (response && Array.isArray(response.recommendations)) return response
+  throw new Error('The station forecast transfer API returned an unexpected response.')
 }

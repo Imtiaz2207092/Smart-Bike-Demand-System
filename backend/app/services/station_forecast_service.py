@@ -24,10 +24,37 @@ def _as_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc)
 
 
+def project_available_bikes_from_trend(
+    current_bikes: int,
+    previous_bikes: int,
+    current_at: datetime,
+    previous_at: datetime,
+    target_time: datetime,
+    capacity: int,
+) -> int:
+    elapsed_seconds = (
+        _as_utc(current_at) - _as_utc(previous_at)
+    ).total_seconds()
+    forecast_seconds = (
+        _as_utc(target_time) - _as_utc(current_at)
+    ).total_seconds()
+    if elapsed_seconds <= 0 or forecast_seconds < 0 or capacity <= 0:
+        raise ValueError("Invalid timestamps or station capacity for projection.")
+
+    projected = round(
+        current_bikes
+        + (current_bikes - previous_bikes)
+        * forecast_seconds
+        / elapsed_seconds
+    )
+    return min(capacity, max(0, projected))
+
+
 def build_station_forecasts(
     latest_observations: list[StationInventoryObservation],
     recent_observations: list[StationInventoryObservation],
     generated_at: datetime,
+    ml_predictions: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
     generated_at = _as_utc(generated_at)
     history_by_station: dict[str, list[StationInventoryObservation]] = {}
@@ -52,6 +79,7 @@ def build_station_forecasts(
             "predicted_net_change": None,
             "projected_available_bikes": None,
             "projected_status": None,
+            "forecast_method": None,
             "forecast_status": "insufficient_history",
         }
 
@@ -92,19 +120,25 @@ def build_station_forecasts(
             ),
         )
         previous_at = _as_utc(previous.recorded_at)
-        elapsed_seconds = (current_at - previous_at).total_seconds()
-        if elapsed_seconds <= 0:
-            forecasts.append(station_forecast)
-            continue
-
-        net_change = current.available_bikes - previous.available_bikes
-        target_time = generated_at + FORECAST_HORIZON
-        forecast_seconds = (target_time - current_at).total_seconds()
-        projected = round(
-            current.available_bikes
-            + net_change * forecast_seconds / elapsed_seconds
+        ml_prediction = (
+            ml_predictions.get(current.station_id)
+            if ml_predictions is not None
+            else None
         )
-        projected = min(current.capacity, max(0, projected))
+        if ml_prediction is not None:
+            projected = min(current.capacity, max(0, ml_prediction))
+            forecast_method = "station_inventory_ml"
+        else:
+            target_time = generated_at + FORECAST_HORIZON
+            projected = project_available_bikes_from_trend(
+                current_bikes=current.available_bikes,
+                previous_bikes=previous.available_bikes,
+                current_at=current_at,
+                previous_at=previous_at,
+                target_time=target_time,
+                capacity=current.capacity,
+            )
+            forecast_method = "recent_net_inventory_trend"
 
         station_forecast.update(
             {
@@ -114,6 +148,7 @@ def build_station_forecasts(
                     projected,
                     current.capacity,
                 ),
+                "forecast_method": forecast_method,
                 "forecast_status": "forecasted",
             }
         )
@@ -126,6 +161,11 @@ def get_station_inventory_forecast(
     db: Session,
     generated_at: datetime | None = None,
 ) -> dict[str, Any]:
+    from app.services.station_inventory_ml_service import (
+        get_station_inventory_model,
+        predict_station_inventory_bikes,
+    )
+
     generated_at = _as_utc(generated_at or datetime.now(timezone.utc))
     observation_model = StationInventoryObservation
 
@@ -162,22 +202,43 @@ def get_station_inventory_forecast(
         .all()
     )
 
+    model, model_metadata = get_station_inventory_model(db, generated_at)
+    ml_predictions = (
+        predict_station_inventory_bikes(
+            model,
+            latest_observations,
+            recent_observations,
+        )
+        if model is not None
+        else None
+    )
     stations = build_station_forecasts(
         latest_observations,
         recent_observations,
         generated_at,
+        ml_predictions=ml_predictions,
     )
     forecastable_count = sum(
         station["forecast_status"] == "forecasted"
         for station in stations
     )
+    ml_forecast_count = sum(
+        station["forecast_method"] == "station_inventory_ml"
+        for station in stations
+    )
     return {
         "status": "success" if forecastable_count else "insufficient_history",
-        "method": "recent_net_inventory_trend",
+        "method": (
+            "station_inventory_ml"
+            if ml_forecast_count
+            else "recent_net_inventory_trend"
+        ),
         "horizon_minutes": int(FORECAST_HORIZON.total_seconds() / 60),
         "generated_at": generated_at.isoformat(),
         "forecast_for": (generated_at + FORECAST_HORIZON).isoformat(),
+        "model": model_metadata,
         "station_count": len(stations),
         "forecastable_station_count": forecastable_count,
+        "ml_forecast_count": ml_forecast_count,
         "stations": stations,
     }
