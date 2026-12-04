@@ -1057,6 +1057,97 @@ button {
   font-size: 9px;
 }
 
+.station-forecast-panel {
+  display: grid;
+  gap: 8px;
+  margin-top: 13px;
+  padding: 10px 11px;
+  border: 1px solid #e6eee7;
+  border-radius: 10px;
+  background: #f7faf7;
+}
+
+.station-forecast-heading,
+.station-forecast-values {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.station-forecast-heading > span:first-child {
+  color: #78877c;
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: .08em;
+}
+
+.station-forecast-state {
+  color: #78867d;
+  font-size: 9px;
+  font-weight: 650;
+  text-align: right;
+}
+
+.station-forecast-values strong {
+  color: #304137;
+  font-size: 12px;
+}
+
+.station-forecast-values > span,
+.station-forecast-panel > p {
+  margin: 0;
+  color: #78867d;
+  font-size: 9px;
+}
+
+.station-forecast-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 15px;
+  padding: 13px 15px;
+  border: 1px solid #e4ece5;
+  border-radius: 12px;
+  background: #f7faf7;
+}
+
+.station-forecast-summary > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.station-forecast-summary > div:first-child strong {
+  color: #304137;
+  font-size: 12px;
+}
+
+.station-forecast-summary > div:first-child span,
+.station-forecast-summary > small,
+.station-forecast-summary-state {
+  color: #78867d;
+  font-size: 9px;
+}
+
+.station-forecast-summary-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: #65756a;
+  font-size: 10px;
+}
+
+.station-forecast-summary-counts b {
+  color: #304137;
+}
+
+.station-forecast-summary > p {
+  margin: 0;
+  color: #bf5e51;
+  font-size: 10px;
+}
+
 .status-badge {
   display: inline-flex;
   flex: 0 0 auto;
@@ -2172,6 +2263,12 @@ button {
 
   .station-card {
     padding: 12px;
+  }
+
+  .station-forecast-summary {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
   }
 
   .status-badge {

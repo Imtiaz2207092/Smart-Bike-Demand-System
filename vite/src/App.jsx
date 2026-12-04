@@ -23,6 +23,7 @@ import {
 import { 
   getModelComparison,
   getLiveStations,
+  getStationInventoryForecast,
   getRedistributionRecommendations,
   getForecastRedistribution
 } from './services/api'
@@ -41,6 +42,15 @@ const statusLabels = {
   no_data: 'Awaiting data',
 }
 
+const forecastStatusLabels = {
+  insufficient_history: 'Building history',
+  stale_data: 'Stale history',
+  not_operational: 'Not operational',
+  invalid_inventory: 'Invalid inventory',
+  invalid_timestamp: 'Invalid timestamp',
+}
+
+const EMPTY_STATION_FORECASTS = []
 const SIDEBAR_KEY = 'cycleflow.sidebarOpen'
 
 function getInitialSidebarState() {
@@ -105,11 +115,12 @@ function formatMetric(value, digits) {
   return Number.isFinite(numericValue) ? numericValue.toFixed(digits) : '—'
 }
 
-function StationCard({ station }) {
+function StationCard({ station, forecast, forecastLoading, forecastError }) {
   const hasSnapshot = station.available_bikes !== null
   const percentage = hasSnapshot ? Number(station.bike_percentage) : null
   const need = getTransferNeed(station)
   const surplus = getTransferSurplus(station)
+  const hasForecast = forecast?.forecast_status === 'forecasted'
   const recommendation = {
     shortage: need > 0
       ? `Dispatch ${need} ${need === 1 ? 'bike' : 'bikes'} to move above the 20% threshold.`
@@ -176,6 +187,42 @@ function StationCard({ station }) {
         <span><Clock3 size={14} /> Status <strong>{station.station_status || station.status || 'unknown'}</strong></span>
       </div>
 
+      <div className="station-forecast-panel">
+        <div className="station-forecast-heading">
+          <span>ONE-HOUR OUTLOOK</span>
+          {hasForecast ? (
+            <StatusBadge status={forecast.projected_status} />
+          ) : (
+            <span className="station-forecast-state">
+              {forecastError
+                ? 'Unavailable'
+                : forecastLoading
+                  ? 'Loading'
+                  : forecastStatusLabels[forecast?.forecast_status] || 'No forecast'}
+            </span>
+          )}
+        </div>
+        {hasForecast ? (
+          <div className="station-forecast-values">
+            <strong>
+              {forecast.projected_available_bikes} / {forecast.capacity ?? station.capacity} bikes
+            </strong>
+            <span>
+              {forecast.predicted_net_change > 0 ? '+' : ''}
+              {forecast.predicted_net_change} projected
+            </span>
+          </div>
+        ) : (
+          <p>
+            {forecastError
+              ? 'The station forecast could not be loaded.'
+              : forecastLoading
+                ? 'Checking recent station history…'
+                : 'More fresh history is needed for a one-hour estimate.'}
+          </p>
+        )}
+      </div>
+
       <div className={`station-recommendation recommendation-${station.status}`}>
         <span className="recommendation-icon">
           {station.status === 'shortage'
@@ -209,10 +256,13 @@ function NavLink({ href, icon: Icon, children, active, onClick }) {
 function App() {
   const [stations, setStations] = useState([])
   const [models, setModels] = useState([])
+  const [stationForecast, setStationForecast] = useState(null)
   const [loading, setLoading] = useState(true)
   const [modelsLoading, setModelsLoading] = useState(true)
+  const [stationForecastLoading, setStationForecastLoading] = useState(true)
   const [error, setError] = useState('')
   const [modelError, setModelError] = useState('')
+  const [stationForecastError, setStationForecastError] = useState('')
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [lastUpdated, setLastUpdated] = useState(null)
@@ -313,6 +363,22 @@ function App() {
     }
   }, [])
 
+  const loadStationForecast = useCallback(async () => {
+    setStationForecastLoading(true)
+    try {
+      const forecast = await getStationInventoryForecast()
+      setStationForecast(forecast)
+      setStationForecastError('')
+    } catch (err) {
+      setStationForecast(null)
+      setStationForecastError(
+        err.message || 'Could not load station inventory forecasts.'
+      )
+    } finally {
+      setStationForecastLoading(false)
+    }
+  }, [])
+
   const loadRedistribution = useCallback(async () => {
     try {
       const data = await getRedistributionRecommendations()
@@ -363,16 +429,18 @@ function App() {
       loadStations()
       loadModels()
       loadRedistribution()
+      loadStationForecast()
     }, 0)
     const interval = window.setInterval(() => {
       setLoading(true)
       loadStations()
+      loadStationForecast()
     }, 60_000)
     return () => {
       window.clearTimeout(initialLoad)
       window.clearInterval(interval)
     }
-  }, [loadModels, loadRedistribution, loadStations])
+  }, [loadModels, loadRedistribution, loadStationForecast, loadStations])
 
   const knownStations = useMemo(
     () => stations.filter((station) => station.available_bikes !== null),
@@ -385,6 +453,20 @@ function App() {
   const shortageCount = stations.filter((station) => station.status === 'shortage').length
   const balancedCount = stations.filter((station) => station.status === 'balanced').length
   const surplusCount = stations.filter((station) => station.status === 'surplus').length
+  const forecastStations = stationForecast?.stations ?? EMPTY_STATION_FORECASTS
+  const forecastableStations = forecastStations.filter(
+    (station) => station.forecast_status === 'forecasted',
+  )
+  const forecastShortageCount = forecastableStations.filter(
+    (station) => station.projected_status === 'shortage',
+  ).length
+  const forecastSurplusCount = forecastableStations.filter(
+    (station) => station.projected_status === 'surplus',
+  ).length
+  const stationForecastById = useMemo(
+    () => new Map(forecastStations.map((station) => [station.station_id, station])),
+    [forecastStations],
+  )
   const averageOccupancy = knownStations.length
     ? Math.round(knownStations.reduce(
       (sum, station) => sum + (Number(station.bike_percentage) || 0),
@@ -703,7 +785,7 @@ function App() {
                 <div className="intelligence-main"><strong>No evaluation results available</strong></div>
               )}
               <p className="intelligence-note">
-                Metrics are from the saved ML evaluation report. Live demand predictions are not currently exposed by the API.
+                Metrics evaluate the system-wide demand model; the one-hour station outlook uses a separate inventory trend.
               </p>
             </article>
             </div>
@@ -713,7 +795,7 @@ function App() {
             <SectionHeading
               eyebrow="THE CITY NETWORK"
               title="Station Overview"
-              detail="Every station, its live capacity and the next operational step."
+              detail="Live inventory and a one-hour shortage or surplus outlook when history is available."
               action={
                 <div className="station-controls">
                   <label className="search-control">
@@ -740,6 +822,36 @@ function App() {
               }
             />
 
+            <div className="station-forecast-summary" role={stationForecastError ? 'alert' : 'status'}>
+              <div>
+                <strong>One-hour station outlook</strong>
+                <span>Recent inventory trend · not a trained ML forecast</span>
+              </div>
+              {stationForecastError ? (
+                <p>{stationForecastError}</p>
+              ) : stationForecastLoading ? (
+                <span className="station-forecast-summary-state">Loading forecast…</span>
+              ) : stationForecast?.status === 'insufficient_history' ? (
+                <span className="station-forecast-summary-state">
+                  Collecting history — no stations are forecastable yet
+                </span>
+              ) : (
+                <div className="station-forecast-summary-counts">
+                  <span><b>{forecastableStations.length}</b> forecastable</span>
+                  <span><b>{forecastShortageCount}</b> projected shortage</span>
+                  <span><b>{forecastSurplusCount}</b> projected surplus</span>
+                </div>
+              )}
+              {stationForecast?.forecast_for && !stationForecastLoading && (
+                <small>
+                  Forecast for {new Date(stationForecast.forecast_for).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </small>
+              )}
+            </div>
+
             {loading && stations.length === 0 ? (
               <div className="station-empty"><RefreshCw size={19} className="spin" /> Connecting to the station network…</div>
             ) : error && stations.length === 0 ? (
@@ -747,7 +859,13 @@ function App() {
             ) : filteredStations.length > 0 ? (
               <div className="station-grid">
                 {filteredStations.map((station) => (
-                  <StationCard key={station.station_id} station={station} />
+                <StationCard
+                  key={station.station_id}
+                  station={station}
+                  forecast={stationForecastById.get(station.station_id)}
+                  forecastLoading={stationForecastLoading}
+                  forecastError={stationForecastError}
+                />
                 ))}
               </div>
             ) : (
