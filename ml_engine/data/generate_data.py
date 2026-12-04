@@ -52,17 +52,22 @@ def generate_row(dt, station):
     feels_like_c = round(temp_c + random.uniform(-1.0, 2.0), 1)
     
     rain_prob = random.random()
-    if rain_prob > 0.92:
-        weather_code = 4 # Heavy rain
-    elif rain_prob > 0.82:
-        weather_code = 3 # Light rain
-    elif rain_prob > 0.55:
-        weather_code = 2 # Cloudy
+    if temp_c >= 35:
+        weather_code = 6  # Heat wave
+    elif rain_prob > 0.96:
+        weather_code = 5  # Heavy rain
+    elif rain_prob > 0.86:
+        weather_code = 4  # Light rain
+    elif rain_prob > 0.66:
+        weather_code = 3  # Mist or cloudy
+    elif rain_prob > 0.36:
+        weather_code = 2  # Partly cloudy
     else:
-        weather_code = 1 # Clear
+        weather_code = 1  # Clear
         
-    humidity_pct = int(max(30, min(98, 65 - temp_var * 2 + (20 if weather_code >= 3 else 0) + random.uniform(-10, 10))))
-    wind_speed_kmh = round(max(2.0, min(40.0, 10 + (10 if weather_code >= 3 else 0) + random.uniform(-5, 8))), 1)
+    is_rainy = weather_code in (4, 5)
+    humidity_pct = int(max(30, min(98, 65 - temp_var * 2 + (20 if is_rainy else 0) + random.uniform(-10, 10))))
+    wind_speed_kmh = round(max(2.0, min(40.0, 10 + (10 if is_rainy else 0) + random.uniform(-5, 8))), 1)
 
     st_type = station["type"]
     cap = station["capacity"]
@@ -103,7 +108,14 @@ def generate_row(dt, station):
         else:
             time_factor = 0.7 if 10 <= hour <= 19 else 0.2
 
-    weather_impact = {1: 1.0, 2: 0.85, 3: 0.45, 4: 0.1}[weather_code]
+    weather_impact = {
+        1: 1.0,
+        2: 0.95,
+        3: 0.85,
+        4: 0.45,
+        5: 0.1,
+        6: 0.7,
+    }[weather_code]
     base_demand = cap * 0.35 * time_factor * weather_impact
     
     if workingday == 1:
@@ -136,6 +148,14 @@ def generate_row(dt, station):
         "season": season,
         "holiday": holiday,
         "workingday": workingday,
+        "weather": weather_code,
+        "temp": temp_c,
+        "atemp": feels_like_c,
+        "humidity": humidity_pct,
+        "windspeed": wind_speed_kmh,
+        "casual": casual_demand,
+        "registered": registered_demand,
+        "count": total_demand,
         "weather_code": weather_code,
         "temp_c": temp_c,
         "feels_like_c": feels_like_c,
@@ -156,8 +176,10 @@ def main():
 
     fieldnames = [
         "datetime", "station_id", "station_name", "lat", "lng", "station_capacity",
-        "season", "holiday", "workingday", "weather_code", "temp_c", "feels_like_c",
-        "humidity_pct", "wind_speed_kmh", "casual_demand", "registered_demand",
+        "season", "holiday", "workingday", "weather", "temp", "atemp",
+        "humidity", "windspeed", "casual", "registered", "count",
+        "weather_code", "temp_c", "feels_like_c", "humidity_pct",
+        "wind_speed_kmh", "casual_demand", "registered_demand",
         "total_demand", "available_bikes", "net_flow", "status"
     ]
 

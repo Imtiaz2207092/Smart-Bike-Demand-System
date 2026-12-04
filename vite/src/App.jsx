@@ -234,7 +234,7 @@ function App() {
     workingday: 1,
     weather: 1,
     temp: 20.5,
-    atemp: 24.24,
+    atemp: 24.2,
     humidity: 60,
     windspeed: 10,
   })
@@ -439,7 +439,7 @@ function App() {
           >
             <span className="brand-mark"><Bike size={23} strokeWidth={2.1} /></span>
             <span className="brand-copy">
-              <strong>cycleflow<span>.</span></strong>
+              <strong>Cycleflow</strong>
               <small>URBAN MOBILITY INTELLIGENCE</small>
             </span>
           </a>
@@ -822,11 +822,12 @@ function App() {
                           ['1', 'Yes'],
                         ]],
                         ['weather', 'Weather', [
-                          ['1', 'Clear or partly cloudy'],
-                          ['2', 'Mist or cloudy'],
-                          ['3', 'Light rain'],
-                          ['4', 'Heavy rain'],
-                          ['5', 'Heat Wave']
+                          ['1', 'Clear'],
+                          ['2', 'Partly cloudy'],
+                          ['3', 'Mist or cloudy'],
+                          ['4', 'Light rain'],
+                          ['5', 'Heavy rain'],
+                          ['6', 'Heat wave']
                         ]],
                       ].map(([name, label, options]) => (
                         <label className="forecast-field" key={name}>
@@ -848,8 +849,8 @@ function App() {
                         </label>
                       ))}
                       {[
-                        ['temp', 'Temperature (°C)', 0, 57, 0.1, 'Raw training-data value, 0 to 57 °C'],
-                        ['atemp', 'Feels-like temperature (°C)', 0, 63, 0.1, 'Raw training-data value, 0 to 63 °C'],
+                        ['temp', 'Temperature (°C)', -30, 57, 0.1, 'Raw training-data value, -30 to 57 °C'],
+                        ['atemp', 'Feels-like temperature (°C)', -37, 63, 0.1, 'Raw training-data value, -37 to 63 °C'],
                         ['humidity', 'Humidity', 0, 100, 1, '0 to 100'],
                         ['windspeed', 'Wind speed', 0, 60, 0.1, 'Raw training-data value, 0 to 60'],
                       ].map(([name, label, min, max, step, hint]) => (

@@ -42,7 +42,7 @@ npm run dev
 ```powershell
 D:
 cd Smart-Bike-Demand-System
-python -m pip install pandas tensorflow matplotlib xgboost tabulate scikit-learn
+python -m pip install pandas tensorflow matplotlib xgboost tabulate scikit-learn joblib keras
 python ml_engine\main.py
 ```
 

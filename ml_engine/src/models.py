@@ -88,7 +88,7 @@ class BikeDemandModelTrainer:
                   X_val: pd.DataFrame = None,
                   y_val: pd.Series = None,
                   epochs: int = 100,
-                  batch_size: int = 32):
+                  batch_size: int = 128):
         """Trains a Deep Neural Network for bike demand regression."""
 
         # Convert data to NumPy arrays

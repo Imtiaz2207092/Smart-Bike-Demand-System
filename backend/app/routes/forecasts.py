@@ -13,9 +13,9 @@ class ForecastRequest(BaseModel):
     season: int = Field(ge=1, le=6)
     holiday: int = Field(ge=0, le=1)
     workingday: int = Field(ge=0, le=1)
-    weather: int = Field(ge=1, le=5)
-    temp: float = Field(ge=0, le=56)
-    atemp: float = Field(ge=0, le=60)
+    weather: int = Field(ge=1, le=6)
+    temp: float = Field(ge=-30, le=57)
+    atemp: float = Field(ge=-37, le=63)
     humidity: float = Field(ge=0, le=100)
     windspeed: float = Field(ge=0, le=60)
 
