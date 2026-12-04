@@ -4,15 +4,12 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Station, StationSnapshot
 from app.services.gbfs_service import gbfs_service
+from app.services.station_status_service import classify_station_status
 
 router = APIRouter(
     prefix="/stations",
     tags=["Station Status"]
 )
-
-SHORTAGE_THRESHOLD = 0.20
-SURPLUS_THRESHOLD = 0.80
-
 
 def _build_station_status_payload(source_station: dict, live_snapshot: dict | None):
     capacity = source_station.get("capacity")
@@ -22,14 +19,7 @@ def _build_station_status_payload(source_station: dict, live_snapshot: dict | No
     else:
         percentage = None
 
-    if available_bikes is None or capacity in (None, 0):
-        status = "no_data"
-    elif available_bikes <= capacity * SHORTAGE_THRESHOLD:
-        status = "shortage"
-    elif available_bikes >= capacity * SURPLUS_THRESHOLD:
-        status = "surplus"
-    else:
-        status = "balanced"
+    status = classify_station_status(available_bikes, capacity)
 
     return {
         "station_id": source_station.get("station_id"),
@@ -102,14 +92,7 @@ def get_station_status(db: Session = Depends(get_db)):
             docks = snapshot.available_docks
             percentage = round((bikes / station.capacity) * 100, 2) if station.capacity else None
 
-            if bikes is None or station.capacity in (None, 0):
-                status = "no_data"
-            elif bikes <= station.capacity * SHORTAGE_THRESHOLD:
-                status = "shortage"
-            elif bikes >= station.capacity * SURPLUS_THRESHOLD:
-                status = "surplus"
-            else:
-                status = "balanced"
+            status = classify_station_status(bikes, station.capacity)
 
             results.append({
                 "station_id": station.station_id,
