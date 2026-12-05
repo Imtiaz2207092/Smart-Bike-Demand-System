@@ -1,5 +1,7 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
+from app.database import get_db
 from app.services.gbfs_service import gbfs_service
 from app.services.redistribution_service import recommend_redistribution
 
@@ -7,6 +9,12 @@ from app.routes.forecasts import ForecastRequest
 from app.services.demand_service import predict_demand
 from app.services.forecast_redistribution_service import (
     recommend_forecast_redistribution,
+)
+from app.services.station_forecast_redistribution_service import (
+    recommend_station_forecast_redistribution,
+)
+from app.services.station_forecast_service import (
+    get_station_inventory_forecast,
 )
 
 
@@ -142,3 +150,72 @@ def get_forecast_informed_redistribution(payload: ForecastRequest):
                 f"suggestions: {exc}"
             ),
         ) from exc
+@router.get("/forecast/stations")
+def get_station_forecast_redistribution(
+    db: Session = Depends(get_db),
+):
+    """Suggest transfers using projected one-hour station inventories."""
+    forecast = get_station_inventory_forecast(db)
+    forecast_stations = forecast.get("stations", [])
+    forecastable_count = forecast.get("forecastable_station_count", 0)
+
+    if not forecastable_count:
+        result = recommend_station_forecast_redistribution(
+            forecasts=forecast_stations,
+            live_stations=[],
+        )
+        return {
+            "status": "insufficient_history",
+            "message": (
+                "No station has enough fresh history for a transfer plan."
+            ),
+            "forecast": {
+                "method": forecast["method"],
+                "horizon_minutes": forecast["horizon_minutes"],
+                "generated_at": forecast["generated_at"],
+                "forecast_for": forecast["forecast_for"],
+            },
+            **result,
+        }
+
+    latest_data = gbfs_service.fetch_latest()
+    if (
+        not isinstance(latest_data, dict)
+        or latest_data.get("fetch_status") != "ok"
+        or latest_data.get("stale") is not False
+        or not latest_data.get("stations")
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Fresh station locations and operational status are "
+                "required to generate a forecast transfer plan."
+            ),
+        )
+
+    result = recommend_station_forecast_redistribution(
+        forecasts=forecast_stations,
+        live_stations=latest_data["stations"],
+    )
+    return {
+        "status": (
+            "success"
+            if result["eligible_station_count"]
+            else "no_eligible_stations"
+        ),
+        "message": (
+            "Forecast-based transfer suggestions generated. "
+            "No station inventory has been changed."
+            if result["eligible_station_count"]
+            else "No forecasted stations were eligible for transfers."
+        ),
+        "source": latest_data.get("source"),
+        "stale": latest_data.get("stale", True),
+        "forecast": {
+            "method": forecast["method"],
+            "horizon_minutes": forecast["horizon_minutes"],
+            "generated_at": forecast["generated_at"],
+            "forecast_for": forecast["forecast_for"],
+        },
+        **result,
+    }

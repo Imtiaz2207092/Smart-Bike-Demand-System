@@ -23,8 +23,11 @@ import {
 import {
   getModelComparison,
   getLiveStations,
+  getStationInventoryForecast,
   getRedistributionRecommendations,
   getForecastRedistribution,
+  getStationForecastRedistribution,
+  getStationForecastQuality
 } from './services/api'
 
 const statusStyles = {
@@ -41,6 +44,15 @@ const statusLabels = {
   no_data: 'Awaiting data',
 }
 
+const forecastStatusLabels = {
+  insufficient_history: 'Building history',
+  stale_data: 'Stale history',
+  not_operational: 'Not operational',
+  invalid_inventory: 'Invalid inventory',
+  invalid_timestamp: 'Invalid timestamp',
+}
+
+const EMPTY_STATION_FORECASTS = []
 const SIDEBAR_KEY = 'cycleflow.sidebarOpen'
 
 function getInitialSidebarState() {
@@ -99,11 +111,24 @@ function StatusBadge({ status }) {
   )
 }
 
-function StationCard({ station }) {
+function formatMetric(value, digits) {
+  if (value === null || value === undefined || value === '') return '—'
+  const numericValue = Number(value)
+  return Number.isFinite(numericValue) ? numericValue.toFixed(digits) : '—'
+}
+
+function formatRatio(value) {
+  if (value === null || value === undefined) return '—'
+  const numericValue = Number(value)
+  return Number.isFinite(numericValue) ? `${(numericValue * 100).toFixed(1)}%` : '—'
+}
+
+function StationCard({ station, forecast, forecastLoading, forecastError }) {
   const hasSnapshot = station.available_bikes !== null
   const percentage = hasSnapshot ? Number(station.bike_percentage) : null
   const need = getTransferNeed(station)
   const surplus = getTransferSurplus(station)
+  const hasForecast = forecast?.forecast_status === 'forecasted'
   const recommendation = {
     shortage: need > 0
       ? `Dispatch ${need} ${need === 1 ? 'bike' : 'bikes'} to move above the 20% threshold.`
@@ -170,6 +195,49 @@ function StationCard({ station }) {
         <span><Clock3 size={14} /> Status <strong>{station.station_status || station.status || 'unknown'}</strong></span>
       </div>
 
+      <div className="station-forecast-panel">
+        <div className="station-forecast-heading">
+          <span>ONE-HOUR OUTLOOK</span>
+          {hasForecast ? (
+            <StatusBadge status={forecast.projected_status} />
+          ) : (
+            <span className="station-forecast-state">
+              {forecastError
+                ? 'Unavailable'
+                : forecastLoading
+                  ? 'Loading'
+                  : forecastStatusLabels[forecast?.forecast_status] || 'No forecast'}
+            </span>
+          )}
+        </div>
+        {hasForecast ? (
+          <>
+            <div className="station-forecast-values">
+              <strong>
+                {forecast.projected_available_bikes} / {forecast.capacity ?? station.capacity} bikes
+              </strong>
+              <span>
+                {forecast.predicted_net_change > 0 ? '+' : ''}
+                {forecast.predicted_net_change} projected
+              </span>
+            </div>
+            <small className="station-forecast-method">
+              {forecast.forecast_method === 'station_inventory_ml'
+                ? 'ML MODEL - PRELIMINARY'
+                : 'TREND BASELINE'}
+            </small>
+          </>
+        ) : (
+          <p>
+            {forecastError
+              ? 'The station forecast could not be loaded.'
+              : forecastLoading
+                ? 'Checking recent station history…'
+                : 'More fresh history is needed for a one-hour estimate.'}
+          </p>
+        )}
+      </div>
+
       <div className={`station-recommendation recommendation-${station.status}`}>
         <span className="recommendation-icon">
           {station.status === 'shortage'
@@ -203,10 +271,13 @@ function NavLink({ href, icon: Icon, children, active, onClick }) {
 function App() {
   const [stations, setStations] = useState([])
   const [models, setModels] = useState([])
+  const [stationForecast, setStationForecast] = useState(null)
   const [loading, setLoading] = useState(true)
   const [modelsLoading, setModelsLoading] = useState(true)
+  const [stationForecastLoading, setStationForecastLoading] = useState(true)
   const [error, setError] = useState('')
   const [modelError, setModelError] = useState('')
+  const [stationForecastError, setStationForecastError] = useState('')
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [lastUpdated, setLastUpdated] = useState(null)
@@ -236,6 +307,12 @@ function App() {
   const [forecastRedistribution, setForecastRedistribution] = useState(null)
   const [forecastRedistributionLoading, setForecastRedistributionLoading] = useState(false)
   const [forecastRedistributionError, setForecastRedistributionError] = useState('')
+  const [stationForecastPlan, setStationForecastPlan] = useState(null)
+  const [stationForecastPlanLoading, setStationForecastPlanLoading] = useState(false)
+  const [stationForecastPlanError, setStationForecastPlanError] = useState('')
+  const [stationForecastQuality, setStationForecastQuality] = useState(null)
+  const [stationForecastQualityLoading, setStationForecastQualityLoading] = useState(false)
+  const [stationForecastQualityError, setStationForecastQualityError] = useState('')
 
   useEffect(() => {
     const sectionIds = ['overview', 'forecast', 'stations', 'redistribution', 'model-comparison']
@@ -307,6 +384,22 @@ function App() {
     }
   }, [])
 
+  const loadStationForecast = useCallback(async () => {
+    setStationForecastLoading(true)
+    try {
+      const forecast = await getStationInventoryForecast()
+      setStationForecast(forecast)
+      setStationForecastError('')
+    } catch (err) {
+      setStationForecast(null)
+      setStationForecastError(
+        err.message || 'Could not load station inventory forecasts.'
+      )
+    } finally {
+      setStationForecastLoading(false)
+    }
+  }, [])
+
   const loadRedistribution = useCallback(async () => {
     try {
       const data = await getRedistributionRecommendations()
@@ -352,21 +445,57 @@ function App() {
   }
 }
 
+  const handleStationForecastPlan = async () => {
+    setStationForecastPlanLoading(true)
+    setStationForecastPlanError('')
+
+    try {
+      const result = await getStationForecastRedistribution()
+      setStationForecastPlan(result)
+    } catch (err) {
+      setStationForecastPlan(null)
+      setStationForecastPlanError(
+        err.message || 'Could not generate the station forecast transfer plan.'
+      )
+    } finally {
+      setStationForecastPlanLoading(false)
+    }
+  }
+
+  const handleRunStationForecastQuality = async () => {
+    setStationForecastQualityLoading(true)
+    setStationForecastQualityError('')
+
+    try {
+      const result = await getStationForecastQuality()
+      setStationForecastQuality(result)
+    } catch (err) {
+      setStationForecastQuality(null)
+      setStationForecastQualityError(
+        err.message || 'Could not evaluate station forecast quality.'
+      )
+    } finally {
+      setStationForecastQualityLoading(false)
+    }
+  }
+
   useEffect(() => {
     const initialLoad = window.setTimeout(() => {
       loadStations()
       loadModels()
       loadRedistribution()
+      loadStationForecast()
     }, 0)
     const interval = window.setInterval(() => {
       setLoading(true)
       loadStations()
+      loadStationForecast()
     }, 60_000)
     return () => {
       window.clearTimeout(initialLoad)
       window.clearInterval(interval)
     }
-  }, [loadModels, loadRedistribution, loadStations])
+  }, [loadModels, loadRedistribution, loadStationForecast, loadStations])
 
   const knownStations = useMemo(
     () => stations.filter((station) => station.available_bikes !== null),
@@ -379,6 +508,20 @@ function App() {
   const shortageCount = stations.filter((station) => station.status === 'shortage').length
   const balancedCount = stations.filter((station) => station.status === 'balanced').length
   const surplusCount = stations.filter((station) => station.status === 'surplus').length
+  const forecastStations = stationForecast?.stations ?? EMPTY_STATION_FORECASTS
+  const forecastableStations = forecastStations.filter(
+    (station) => station.forecast_status === 'forecasted',
+  )
+  const forecastShortageCount = forecastableStations.filter(
+    (station) => station.projected_status === 'shortage',
+  ).length
+  const forecastSurplusCount = forecastableStations.filter(
+    (station) => station.projected_status === 'surplus',
+  ).length
+  const stationForecastById = useMemo(
+    () => new Map(forecastStations.map((station) => [station.station_id, station])),
+    [forecastStations],
+  )
   const averageOccupancy = knownStations.length
     ? Math.round(knownStations.reduce(
       (sum, station) => sum + (Number(station.bike_percentage) || 0),
@@ -433,7 +576,7 @@ function App() {
           >
             <span className="brand-mark"><Bike size={23} strokeWidth={2.1} /></span>
             <span className="brand-copy">
-              <strong>cycleflow<span>.</span></strong>
+              <strong>Cycleflow</strong>
               <small>URBAN MOBILITY INTELLIGENCE</small>
             </span>
           </a>
@@ -688,6 +831,7 @@ function App() {
                   </div>
                   <div className="intelligence-metrics">
                     <div><span>MAE</span><strong>{Number(bestModel.MAE).toFixed(2)}</strong></div>
+                    <div><span>MSE (bikes²)</span><strong>{formatMetric(bestModel.MSE, 2)}</strong></div>
                     <div><span>RMSE</span><strong>{Number(bestModel.RMSE).toFixed(2)}</strong></div>
                     <div><span>R² score</span><strong>{Number(bestModel.R2_Score).toFixed(4)}</strong></div>
                   </div>
@@ -696,17 +840,120 @@ function App() {
                 <div className="intelligence-main"><strong>No evaluation results available</strong></div>
               )}
               <p className="intelligence-note">
-                Metrics are from the saved ML evaluation report. Live demand predictions are not currently exposed by the API.
+                Metrics evaluate the system-wide demand model; the one-hour station outlook uses a separate inventory trend.
               </p>
             </article>
             </div>
+            <article className="panel forecast-quality-panel">
+              <SectionHeading
+                eyebrow="FORECAST QUALITY"
+                title="One-hour backtest"
+                detail="Compare past trend projections with later station observations."
+                action={
+                  <button
+                    type="button"
+                    className="refresh-button"
+                    onClick={handleRunStationForecastQuality}
+                    disabled={stationForecastQualityLoading}
+                  >
+                    {stationForecastQualityLoading ? 'Evaluating…' : 'Run backtest'}
+                    {!stationForecastQualityLoading && <RefreshCw size={14} />}
+                  </button>
+                }
+              />
+
+              {stationForecastQualityError && (
+                <div className="error-banner" role="alert">
+                  {stationForecastQualityError}
+                </div>
+              )}
+
+              {!stationForecastQuality && !stationForecastQualityLoading && !stationForecastQualityError && (
+                <div className="forecast-no-transfers">
+                  <strong>Backtest not run yet</strong>
+                  <p>This evaluates the trend baseline against historical outcomes; it does not train a model.</p>
+                </div>
+              )}
+
+              {stationForecastQualityLoading && (
+                <div className="empty-inline" role="status">Evaluating saved station history…</div>
+              )}
+
+              {stationForecastQuality?.status === 'insufficient_history' && !stationForecastQualityLoading && (
+                <div className="forecast-no-transfers" role="status">
+                  <strong>Not enough history for a backtest</strong>
+                  <p>{stationForecastQuality.message}</p>
+                  <small>
+                    {stationForecastQuality.history_span_hours} hours collected ·
+                    {' '}{stationForecastQuality.sample_count} complete evaluation samples
+                  </small>
+                </div>
+              )}
+
+              {stationForecastQuality?.metrics && !stationForecastQualityLoading && (
+                <div className="forecast-quality-results">
+                  <div className={`forecast-quality-state quality-state-${stationForecastQuality.status}`}>
+                    <strong>
+                      {stationForecastQuality.status === 'reviewable' ? 'Ready for review' : 'Preliminary'}
+                    </strong>
+                    <span>
+                      {stationForecastQuality.sample_count} hourly samples across {stationForecastQuality.station_count} stations
+                      · {stationForecastQuality.history_span_hours} hours of history
+                    </span>
+                    <small>{stationForecastQuality.message}</small>
+                  </div>
+
+                  <div className="forecast-quality-metrics">
+                    <div className="forecast-metric">
+                      <span>Trend baseline MAE</span>
+                      <strong>{formatMetric(stationForecastQuality.metrics.trend_mae_bikes, 2)}</strong>
+                      <small>Bikes per station</small>
+                    </div>
+                    <div className="forecast-metric">
+                      <span>No-change MAE</span>
+                      <strong>{formatMetric(stationForecastQuality.metrics.persistence_mae_bikes, 2)}</strong>
+                      <small>Persistence comparison</small>
+                    </div>
+                    <div className="forecast-metric">
+                      <span>MAE improvement</span>
+                      <strong>
+                        {stationForecastQuality.metrics.trend_mae_improvement_percent == null
+                          ? '—'
+                          : `${formatMetric(stationForecastQuality.metrics.trend_mae_improvement_percent, 1)}%`}
+                      </strong>
+                      <small>Over no-change baseline</small>
+                    </div>
+                    <div className="forecast-metric">
+                      <span>Status accuracy</span>
+                      <strong>{formatRatio(stationForecastQuality.metrics.status_accuracy)}</strong>
+                      <small>Shortage / balanced / surplus</small>
+                    </div>
+                  </div>
+
+                  <div className="forecast-quality-classes">
+                    {['shortage', 'surplus'].map((status) => (
+                      <div key={status}>
+                        <strong>{status === 'shortage' ? 'Shortage detection' : 'Surplus detection'}</strong>
+                        <span>Precision {formatRatio(stationForecastQuality.metrics[status].precision)}</span>
+                        <span>Recall {formatRatio(stationForecastQuality.metrics[status].recall)}</span>
+                        <span>F1 {formatRatio(stationForecastQuality.metrics[status].f1)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <p className="forecast-disclaimer">
+                Reviewable means the sample and history minimums were reached; it is not a guarantee of future accuracy.
+              </p>
+            </article>
           </section>
 
           <section id="stations" className="stations-section">
             <SectionHeading
               eyebrow="THE CITY NETWORK"
               title="Station Overview"
-              detail="Every station, its live capacity and the next operational step."
+              detail="Live inventory and a one-hour shortage or surplus outlook when history is available."
               action={
                 <div className="station-controls">
                   <label className="search-control">
@@ -733,6 +980,56 @@ function App() {
               }
             />
 
+            <div className="station-forecast-summary" role={stationForecastError ? 'alert' : 'status'}>
+              <div>
+                <strong>One-hour station outlook</strong>
+                <span>
+                  {stationForecastLoading
+                    ? 'Loading forecast model status'
+                    : stationForecastError
+                      ? 'Forecast model status unavailable'
+                      : stationForecast?.method === 'station_inventory_ml'
+                        ? 'Shared station-level ML model - preliminary'
+                        : stationForecast?.model?.status === 'ready'
+                          ? 'Trend fallback - ML model is ready'
+                          : stationForecast?.model?.status === 'insufficient_training_samples'
+                            ? 'Trend baseline - collecting more complete training samples'
+                            : 'Trend baseline - ML model requires more station history'}
+                </span>
+              </div>
+              {stationForecastError ? (
+                <p>{stationForecastError}</p>
+              ) : stationForecastLoading ? (
+                <span className="station-forecast-summary-state">Loading forecast…</span>
+              ) : stationForecast?.status === 'insufficient_history' ? (
+                <span className="station-forecast-summary-state">
+                  Collecting history — no stations are forecastable yet
+                </span>
+              ) : (
+                <div className="station-forecast-summary-counts">
+                  <span><b>{forecastableStations.length}</b> forecastable</span>
+                  <span><b>{forecastShortageCount}</b> projected shortage</span>
+                  <span><b>{forecastSurplusCount}</b> projected surplus</span>
+                </div>
+              )}
+              {stationForecast?.forecast_for && !stationForecastLoading && (
+                <small>
+                  Forecast for {new Date(stationForecast.forecast_for).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </small>
+              )}
+              {stationForecast?.model?.status === 'ready' && !stationForecastLoading && (
+                <small>
+                  Preliminary ML validation MAE: {formatMetric(stationForecast.model.validation_mae_bikes, 2)} bikes
+                  {' '}vs trend {formatMetric(stationForecast.model.trend_baseline_mae_bikes, 2)} ·
+                  {' '}{stationForecast.model.training_sample_count} train /
+                  {' '}{stationForecast.model.validation_sample_count} validation samples
+                </small>
+              )}
+            </div>
+
             {loading && stations.length === 0 ? (
               <div className="station-empty"><RefreshCw size={19} className="spin" /> Connecting to the station network…</div>
             ) : error && stations.length === 0 ? (
@@ -740,7 +1037,13 @@ function App() {
             ) : filteredStations.length > 0 ? (
               <div className="station-grid">
                 {filteredStations.map((station) => (
-                  <StationCard key={station.station_id} station={station} />
+                <StationCard
+                  key={station.station_id}
+                  station={station}
+                  forecast={stationForecastById.get(station.station_id)}
+                  forecastLoading={stationForecastLoading}
+                  forecastError={stationForecastError}
+                />
                 ))}
               </div>
             ) : (
@@ -758,6 +1061,176 @@ function App() {
               title="Redistribution Desk"
               detail="Threshold-based transfer suggestions using the current station snapshot."
             />
+            <article className="panel forecast-redistribution-panel station-forecast-plan-panel">
+              <SectionHeading
+                eyebrow="ONE-HOUR STATION OUTLOOK"
+                title="Forecast-Based Rebalancing"
+                detail="Plan nearby transfers using projected station inventories."
+                action={<span className="forecast-panel-badge"><Truck size={13} /> Advisory plan</span>}
+              />
+              <div className="station-forecast-plan-toolbar">
+                <p>
+                  Uses the recent inventory-trend baseline. Suggestions do not move bikes automatically.
+                </p>
+                <button
+                  type="button"
+                  className="refresh-button"
+                  onClick={handleStationForecastPlan}
+                  disabled={stationForecastPlanLoading}
+                >
+                  {stationForecastPlanLoading
+                    ? 'Building one-hour plan…'
+                    : 'Generate one-hour transfer plan'}
+                  {!stationForecastPlanLoading && <ArrowRight size={15} />}
+                </button>
+              </div>
+
+              {stationForecastPlanError && (
+                <div className="error-banner forecast-error" role="alert">
+                  {stationForecastPlanError}
+                </div>
+              )}
+
+              {stationForecastPlan && (
+                <div className="forecast-result">
+                  <div className="forecast-result-heading">
+                    <div>
+                      <p className="eyebrow">PROJECTED INVENTORY</p>
+                      <h3>One-hour transfer plan</h3>
+                    </div>
+                    <span className="forecast-scope">
+                      {stationForecastPlan.forecast?.forecast_for
+                        ? `For ${new Date(stationForecastPlan.forecast.forecast_for).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}`
+                        : stationForecastPlan.status}
+                    </span>
+                  </div>
+
+                  {stationForecastPlan.status === 'insufficient_history' ? (
+                    <div className="forecast-no-transfers">
+                      <strong>Not enough history to build a transfer plan</strong>
+                      <p>Keep the backend running so station inventory history can accumulate.</p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="forecast-metrics">
+                        <div className="forecast-metric">
+                          <span>Forecastable stations</span>
+                          <strong>{stationForecastPlan.forecastable_station_count ?? 0}</strong>
+                          <small>Fresh one-hour projections</small>
+                        </div>
+                        <div className="forecast-metric">
+                          <span>Projected shortage</span>
+                          <strong>{stationForecastPlan.projected_shortage_station_count ?? 0}</strong>
+                          <small>At or below 20% full</small>
+                        </div>
+                        <div className="forecast-metric">
+                          <span>Projected surplus</span>
+                          <strong>{stationForecastPlan.projected_surplus_station_count ?? 0}</strong>
+                          <small>At or above 80% full</small>
+                        </div>
+                        <div className="forecast-metric forecast-metric-highlight">
+                          <span>Bikes to transfer</span>
+                          <strong>{stationForecastPlan.total_bikes_to_transfer ?? 0}</strong>
+                          <small>Suggested across routes</small>
+                        </div>
+                      </div>
+
+                      <div className="forecast-transfers-heading">
+                        <div>
+                          <h3>Suggested station transfers</h3>
+                          <p>Nearest eligible projected surplus-to-shortage pairs</p>
+                        </div>
+                        <span>{stationForecastPlan.recommendations?.length ?? 0} routes</span>
+                      </div>
+
+                      {stationForecastPlan.recommendations?.length > 0 ? (
+                        <div className="forecast-transfer-list">
+                          {stationForecastPlan.recommendations.map((flow, index) => (
+                            <div
+                              className="forecast-transfer-row"
+                              key={`${flow.from_station_id}-${flow.to_station_id}-${index}`}
+                            >
+                              <div className="forecast-transfer-station forecast-transfer-donor">
+                                <span className="forecast-station-role">PROJECTED DONOR</span>
+                                <strong>{flow.from_station_name}</strong>
+                                <small>
+                                  {flow.from_station_id} · {flow.from_projected_bikes} bikes projected
+                                </small>
+                              </div>
+                              <div className="forecast-transfer-middle">
+                                <strong>{flow.bikes_to_transfer} bikes</strong>
+                                <span><ArrowRight size={15} /></span>
+                                <small>{Number(flow.distance_km).toFixed(2)} km</small>
+                              </div>
+                              <div className="forecast-transfer-station forecast-transfer-recipient">
+                                <span className="forecast-station-role">PROJECTED RECIPIENT</span>
+                                <strong>{flow.to_station_name}</strong>
+                                <small>
+                                  {flow.to_station_id} · {flow.to_projected_bikes} bikes projected
+                                </small>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="forecast-no-transfers">
+                          <strong>No matched transfer routes</strong>
+                          <p>
+                            {stationForecastPlan.status === 'no_eligible_stations'
+                              ? 'No fresh, operational stations with valid locations were eligible.'
+                              : 'No projected donor-recipient pair was available for matching.'}
+                          </p>
+                        </div>
+                      )}
+
+                      {(stationForecastPlan.unmatched_surplus_stations?.length > 0
+                        || stationForecastPlan.unmatched_shortage_stations?.length > 0) && (
+                        <div className="forecast-plan-unmatched">
+                          {stationForecastPlan.unmatched_surplus_stations?.length > 0 && (
+                            <span>
+                              Unmatched surplus: {stationForecastPlan.unmatched_surplus_stations
+                                .map((station) => `${station.station_name} (${station.remaining_bikes})`)
+                                .join(', ')}
+                            </span>
+                          )}
+                          {stationForecastPlan.unmatched_shortage_stations?.length > 0 && (
+                            <span>
+                              Unmatched shortage: {stationForecastPlan.unmatched_shortage_stations
+                                .map((station) => `${station.station_name} (${station.remaining_bikes_needed})`)
+                                .join(', ')}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {stationForecastPlan.skipped_stations?.length > 0 && (
+                        <details className="forecast-plan-skipped">
+                          <summary>
+                            {stationForecastPlan.skipped_stations.length} stations excluded from planning
+                          </summary>
+                          <ul>
+                            {stationForecastPlan.skipped_stations.map((station, index) => (
+                              <li key={`${station.station_id}-${index}`}>
+                                {station.station_id || 'Unknown station'}: {station.reason}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </>
+                  )}
+
+                  <p className="forecast-disclaimer">
+                    Recommendations use the trend-based station outlook and fresh station locations.
+                    Confirm conditions before dispatch; no inventory is changed.
+                  </p>
+                </div>
+              )}
+            </article>
+
             <article className="panel forecast-redistribution-panel">
               <SectionHeading
                 eyebrow="PREDICTIVE OPERATIONS"
@@ -838,8 +1311,8 @@ function App() {
                         </label>
                       ))}
                       {[
-                        ['temp', 'Temperature (°C)', 0, 57, 0.1, 'Raw training-data value, 0 to 57 °C'],
-                        ['atemp', 'Feels-like temperature (°C)', 0, 63, 0.1, 'Raw training-data value, 0 to 63 °C'],
+                        ['temp', 'Temperature (°C)', 0, 56, 0.1, 'Raw training-data value, 0 to 56 °C'],
+                        ['atemp', 'Feels-like temperature (°C)', 0, 60, 0.1, 'Raw training-data value, 0 to 60 °C'],
                         ['humidity', 'Humidity', 0, 100, 1, '0 to 100'],
                         ['windspeed', 'Wind speed', 0, 60, 0.1, 'Raw training-data value, 0 to 60'],
                       ].map(([name, label, min, max, step, hint]) => (
@@ -1107,13 +1580,14 @@ function App() {
                 <div className="model-table-scroll">
                   <table className="model-table">
                     <thead>
-                      <tr><th>Model</th><th>MAE <span>↓ lower is better</span></th><th>RMSE <span>↓ lower is better</span></th><th>MAPE <span>↓ lower is better</span></th><th>R² score <span>↑ higher is better</span></th></tr>
+                      <tr><th>Model</th><th>MAE <span>↓ lower is better</span></th><th>MSE (bikes²) <span>↓ lower is better</span></th><th>RMSE <span>↓ lower is better</span></th><th>MAPE <span>↓ lower is better</span></th><th>R² score <span>↑ higher is better</span></th></tr>
                     </thead>
                     <tbody>
                       {models.map((model) => (
                         <tr key={model.Model} className={model.Model === bestModel?.Model ? 'best-model-row' : ''}>
                           <td><span className="model-name"><span className="model-dot" />{model.Model}{model.Model === bestModel?.Model && <span className="best-tag">TOP RMSE</span>}</span></td>
                           <td>{Number(model.MAE).toFixed(4)}</td>
+                          <td>{formatMetric(model.MSE, 4)}</td>
                           <td>{Number(model.RMSE).toFixed(4)}</td>
                           <td>{Number(model['MAPE (%)']).toFixed(2)}%</td>
                           <td>{Number(model.R2_Score).toFixed(4)}</td>
@@ -1128,7 +1602,7 @@ function App() {
               {!modelError && models.length > 0 && (
                 <div className="model-table-footer">
                   <span><ShieldCheck size={15} /> Metrics generated by the ML evaluation pipeline</span>
-                  <span>MAE = mean absolute error · RMSE = root mean square error · MAPE = mean absolute percentage error</span>
+                  <span>MAE = mean absolute error · MSE = mean squared error · RMSE = root mean square error · MAPE = mean absolute percentage error</span>
                 </div>
               )}
             </article>

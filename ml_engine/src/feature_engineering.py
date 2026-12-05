@@ -39,7 +39,9 @@ def extract_features(df: pd.DataFrame) -> pd.DataFrame:
     # 4. Weather & Environmental Features
     df['temp_diff'] = df['atemp'] - df['temp']
     df['temp_humidity_ratio'] = df['temp'] / (df['humidity'] + 1.0)
-    df['is_extreme_weather'] = ((df['weather'] == 4) | (df['windspeed'] > 30)).astype(int)
+    df['is_extreme_weather'] = (
+        df['weather'].isin([5, 6]) | (df['windspeed'] > 30)
+    ).astype(int)
     
     # 5. Night / Low Demand Hours Tag (11 PM - 5 AM)
     df['is_night_hour'] = df['hour'].apply(lambda h: 1 if h in [23, 0, 1, 2, 3, 4, 5] else 0)

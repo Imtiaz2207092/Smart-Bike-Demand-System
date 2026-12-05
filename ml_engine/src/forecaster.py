@@ -7,12 +7,13 @@ import os
 import joblib
 import pandas as pd
 import numpy as np
+from tensorflow import keras
 from ml_engine.src.feature_engineering import extract_features, get_feature_columns
 
 class DemandForecaster:
     """Inference Engine for Bike Demand Forecasting."""
     
-    def __init__(self, model_path: str = "ml_engine/models_saved/xgboost.joblib"):
+    def __init__(self, model_path: str = "ml_engine/models_saved/dnn.keras"):
         self.model_path = model_path
         self.model = self._load_model()
         self.feature_columns = get_feature_columns()
@@ -20,7 +21,7 @@ class DemandForecaster:
     def _load_model(self):
         if not os.path.exists(self.model_path):
             raise FileNotFoundError(f"Model file not found at {self.model_path}.")
-        return joblib.load(self.model_path)
+        return keras.models.load_model(self.model_path)
 
     def predict_df(self, df: pd.DataFrame) -> pd.DataFrame:
         df_feat = extract_features(df)
