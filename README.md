@@ -29,6 +29,7 @@ cd Smart-Bike-Demand-System\backend
 .\venv\Scripts\activate
 python -m uvicorn app.main:app --reload
 ```
+
 ### Frontend:
 
 ```powershell
@@ -37,16 +38,7 @@ cd Smart-Bike-Demand-System\vite
 npm run dev
 ```
 
-### Model Library Install and Run
-
-```powershell
-D:
-cd Smart-Bike-Demand-System
-python -m pip install pandas tensorflow matplotlib xgboost tabulate scikit-learn joblib keras
-python ml_engine\main.py
-```
-
-## Model Evaluation Graphs
+### ML model evaluation
 
 From the project root, install the ML requirements and run the training/evaluation
 pipeline to regenerate the holdout metrics, graph images, and standalone report:
@@ -60,5 +52,3 @@ Open `ml_engine/reports/model_report.html` in any browser. The report embeds its
 charts, so it works offline and does not need a local web server. Individual PNG
 charts are saved in `ml_engine/reports/figures/`; `model_comparison.md` and
 `model_comparison.json` contain the same run's metric results.
-
-cycleflow_user password: Y@$Ar&1m7IA^

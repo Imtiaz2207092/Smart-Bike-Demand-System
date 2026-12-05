@@ -10,12 +10,12 @@ router = APIRouter(prefix="/api/forecast", tags=["Forecasting"])
 
 class ForecastRequest(BaseModel):
     datetime: datetime
-    season: int = Field(ge=1, le=6)
+    season: int = Field(ge=1, le=4)
     holiday: int = Field(ge=0, le=1)
     workingday: int = Field(ge=0, le=1)
-    weather: int = Field(ge=1, le=6)
-    temp: float = Field(ge=-30, le=57)
-    atemp: float = Field(ge=-37, le=63)
+    weather: int = Field(ge=1, le=4)
+    temp: float = Field(ge=0, le=56)
+    atemp: float = Field(ge=0, le=60)
     humidity: float = Field(ge=0, le=100)
     windspeed: float = Field(ge=0, le=60)
 

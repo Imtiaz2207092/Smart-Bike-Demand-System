@@ -74,7 +74,6 @@ export async function getForecastRedistribution(payload) {
 
   return response.json()
 }
-
 export async function getStationForecastRedistribution() {
   const response = await getJson(
     '/api/redistribution/forecast/stations',

@@ -23,23 +23,26 @@ missing = [
 ]
 
 if missing:
-    raise RuntimeError(
-        f"Missing database settings in {ENV_FILE}: {', '.join(missing)}"
+    # Local fallback when PostgreSQL settings are not configured.
+    sqlite_path = Path(__file__).resolve().parents[1] / "smart_bike.db"
+    DATABASE_URL = f"sqlite:///{sqlite_path.as_posix()}"
+    engine = create_engine(
+        DATABASE_URL,
+        connect_args={"check_same_thread": False},
     )
-
-DATABASE_URL = URL.create(
-    drivername="postgresql+psycopg",
-    username=os.environ["DB_USER"],
-    password=os.environ["DB_PASSWORD"],
-    host=os.environ["DB_HOST"],
-    port=int(os.environ["DB_PORT"]),
-    database=os.environ["DB_NAME"],
-)
-
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-)
+else:
+    DATABASE_URL = URL.create(
+        drivername="postgresql+psycopg",
+        username=os.environ["DB_USER"],
+        password=os.environ["DB_PASSWORD"],
+        host=os.environ["DB_HOST"],
+        port=int(os.environ["DB_PORT"]),
+        database=os.environ["DB_NAME"],
+    )
+    engine = create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True,
+    )
 
 SessionLocal = sessionmaker(
     autocommit=False,

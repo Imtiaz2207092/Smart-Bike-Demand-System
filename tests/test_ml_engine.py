@@ -46,6 +46,8 @@ def test_metrics_calculation():
 
 def test_model_comparison_flattens_dnn_predictions(tmp_path):
     class DnnModel:
+        coef_ = np.array([1.0])
+
         def predict(self, features):
             return np.array([[12.0], [18.0], [32.0]])
 
@@ -57,6 +59,10 @@ def test_model_comparison_flattens_dnn_predictions(tmp_path):
         features,
         targets,
         reports_dir=str(tmp_path),
+        training_history={
+            'DNN': {'loss': [100.0, 40.0], 'val_loss': [120.0, 50.0]},
+            'XGBoost': {'validation_0': {'rmse': [12.0, 8.0]}},
+        },
     )
 
     assert comparison.loc[0, 'Model'] == 'DNN'

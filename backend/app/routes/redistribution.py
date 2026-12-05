@@ -150,8 +150,6 @@ def get_forecast_informed_redistribution(payload: ForecastRequest):
                 f"suggestions: {exc}"
             ),
         ) from exc
-
-
 @router.get("/forecast/stations")
 def get_station_forecast_redistribution(
     db: Session = Depends(get_db),

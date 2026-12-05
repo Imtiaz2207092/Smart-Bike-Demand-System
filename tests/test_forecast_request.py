@@ -39,7 +39,7 @@ def test_forecast_request_accepts_training_data_upper_bounds():
 
 @pytest.mark.parametrize(
     ("field", "value"),
-    [("temp", 57.1), ("atemp", 63.1), ("windspeed", 60.01)],
+    [("temp", 56.1), ("atemp", 60.1), ("windspeed", 60.01)],
 )
 def test_forecast_request_rejects_values_above_dataset_scale(field, value):
     with pytest.raises(ValidationError):

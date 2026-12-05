@@ -20,7 +20,7 @@ import {
   Truck,
   X,
 } from 'lucide-react'
-import { 
+import {
   getModelComparison,
   getLiveStations,
   getStationInventoryForecast,
@@ -299,7 +299,7 @@ function App() {
     workingday: 1,
     weather: 1,
     temp: 20.5,
-    atemp: 24.2,
+    atemp: 24.24,
     humidity: 60,
     windspeed: 10,
   })
@@ -1274,10 +1274,8 @@ function App() {
                         ['season', 'Season', [
                           ['1', 'Spring'],
                           ['2', 'Summer'],
-                          ['3', 'Rainy'],
-                          ['4', 'Autumn'],
-                          ['5', 'Late Autumn'],
-                          ['6', 'Winter'],
+                          ['3', 'Fall'],
+                          ['4', 'Winter'],
                         ]],
                         ['holiday', 'Holiday', [
                           ['0', 'No'],
@@ -1288,12 +1286,10 @@ function App() {
                           ['1', 'Yes'],
                         ]],
                         ['weather', 'Weather', [
-                          ['1', 'Clear'],
-                          ['2', 'Partly cloudy'],
-                          ['3', 'Mist or cloudy'],
-                          ['4', 'Light rain'],
-                          ['5', 'Heavy rain'],
-                          ['6', 'Heat wave']
+                          ['1', 'Clear or partly cloudy'],
+                          ['2', 'Mist or cloudy'],
+                          ['3', 'Light rain or snow'],
+                          ['4', 'Heavy rain or snow'],
                         ]],
                       ].map(([name, label, options]) => (
                         <label className="forecast-field" key={name}>
@@ -1315,8 +1311,8 @@ function App() {
                         </label>
                       ))}
                       {[
-                        ['temp', 'Temperature (°C)', -30, 57, 0.1, 'Raw training-data value, -30 to 57 °C'],
-                        ['atemp', 'Feels-like temperature (°C)', -37, 63, 0.1, 'Raw training-data value, -37 to 63 °C'],
+                        ['temp', 'Temperature (°C)', 0, 56, 0.1, 'Raw training-data value, 0 to 56 °C'],
+                        ['atemp', 'Feels-like temperature (°C)', 0, 60, 0.1, 'Raw training-data value, 0 to 60 °C'],
                         ['humidity', 'Humidity', 0, 100, 1, '0 to 100'],
                         ['windspeed', 'Wind speed', 0, 60, 0.1, 'Raw training-data value, 0 to 60'],
                       ].map(([name, label, min, max, step, hint]) => (
