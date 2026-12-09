@@ -205,10 +205,14 @@ def _save_training_chart(training_history: dict, output_path: str) -> None:
     dnn_history = training_history.get("DNN", {})
     dnn_loss = dnn_history.get("loss", [])
     dnn_val_loss = dnn_history.get("val_loss", [])
+    dnn_summary = []
 
     if dnn_loss:
         epochs = np.arange(1, len(dnn_loss) + 1)
         axes[0].plot(epochs, dnn_loss, label="Training MSE", color=MODEL_COLORS["DNN"])
+        dnn_summary.append(
+            f"Training MSE: {dnn_loss[0]:,.2f} → {dnn_loss[-1]:,.2f}"
+        )
         if dnn_val_loss:
             axes[0].plot(
                 np.arange(1, len(dnn_val_loss) + 1),
@@ -216,11 +220,29 @@ def _save_training_chart(training_history: dict, output_path: str) -> None:
                 label="Validation MSE",
                 color="#f97316",
             )
+            dnn_summary.append(
+                f"Validation MSE: {dnn_val_loss[0]:,.2f} → {dnn_val_loss[-1]:,.2f}"
+            )
         axes[0].set_title("DNN — MSE loss by epoch", loc="left", fontweight="bold")
         axes[0].set_xlabel("Epoch")
         axes[0].set_ylabel("Mean squared error (bikes²)")
         axes[0].legend()
         axes[0].grid(alpha=0.2)
+        axes[0].text(
+            0.5,
+            -0.3,
+            "Start → Final\n" + "\n".join(dnn_summary),
+            ha="center",
+            va="top",
+            fontsize=8,
+            color="#334155",
+            transform=axes[0].transAxes,
+            bbox={
+                "boxstyle": "round,pad=0.5",
+                "facecolor": "#f8fafc",
+                "edgecolor": "#cbd5e1",
+            },
+        )
     else:
         axes[0].text(
             0.5,
@@ -249,6 +271,21 @@ def _save_training_chart(training_history: dict, output_path: str) -> None:
         axes[1].set_xlabel("Boosting round")
         axes[1].set_ylabel("Validation RMSE (bikes)")
         axes[1].grid(alpha=0.2)
+        axes[1].text(
+            0.5,
+            -0.3,
+            f"Start → Final\nValidation RMSE: {xgb_rmse[0]:,.2f} → {xgb_rmse[-1]:,.2f}",
+            ha="center",
+            va="top",
+            fontsize=8,
+            color="#334155",
+            transform=axes[1].transAxes,
+            bbox={
+                "boxstyle": "round,pad=0.5",
+                "facecolor": "#f8fafc",
+                "edgecolor": "#cbd5e1",
+            },
+        )
     else:
         axes[1].text(
             0.5,
@@ -261,7 +298,7 @@ def _save_training_chart(training_history: dict, output_path: str) -> None:
         axes[1].set_axis_off()
 
     fig.suptitle("Training objectives and convergence", fontsize=16, fontweight="bold")
-    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    fig.tight_layout(rect=(0, 0.2, 1, 0.93))
     fig.savefig(output_path, dpi=160, bbox_inches="tight")
     plt.close(fig)
 

@@ -77,24 +77,6 @@ def test_forecast_clamps_projection_to_station_capacity():
     assert forecasts[0]["projected_status"] == "surplus"
 
 
-def test_forecast_uses_ml_prediction_when_available():
-    generated_at = datetime(2026, 12, 5, 12, 5, tzinfo=timezone.utc)
-    current_at = generated_at - timedelta(minutes=5)
-    previous = observation("A", 10, current_at - timedelta(hours=1))
-    current = observation("A", 12, current_at)
-
-    forecasts = build_station_forecasts(
-        [current],
-        [previous, current],
-        generated_at,
-        ml_predictions={"A": 3},
-    )
-
-    assert forecasts[0]["projected_available_bikes"] == 3
-    assert forecasts[0]["predicted_net_change"] == -9
-    assert forecasts[0]["forecast_method"] == "station_inventory_ml"
-
-
 def test_forecast_service_reads_station_history_from_database():
     engine = create_engine("sqlite:///:memory:")
     StationInventoryObservation.__table__.create(engine)
@@ -128,7 +110,6 @@ def test_forecast_service_reads_station_history_from_database():
     assert result["status"] == "success"
     assert result["forecastable_station_count"] == 1
     assert result["method"] == "recent_net_inventory_trend"
-    assert result["model"]["status"] == "collecting_history"
     assert result["stations"][0]["projected_available_bikes"] == 16
     assert (
         result["stations"][0]["forecast_method"]

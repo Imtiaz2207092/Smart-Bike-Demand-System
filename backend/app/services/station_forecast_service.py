@@ -54,7 +54,6 @@ def build_station_forecasts(
     latest_observations: list[StationInventoryObservation],
     recent_observations: list[StationInventoryObservation],
     generated_at: datetime,
-    ml_predictions: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
     generated_at = _as_utc(generated_at)
     history_by_station: dict[str, list[StationInventoryObservation]] = {}
@@ -120,25 +119,15 @@ def build_station_forecasts(
             ),
         )
         previous_at = _as_utc(previous.recorded_at)
-        ml_prediction = (
-            ml_predictions.get(current.station_id)
-            if ml_predictions is not None
-            else None
+        target_time = generated_at + FORECAST_HORIZON
+        projected = project_available_bikes_from_trend(
+            current_bikes=current.available_bikes,
+            previous_bikes=previous.available_bikes,
+            current_at=current_at,
+            previous_at=previous_at,
+            target_time=target_time,
+            capacity=current.capacity,
         )
-        if ml_prediction is not None:
-            projected = min(current.capacity, max(0, ml_prediction))
-            forecast_method = "station_inventory_ml"
-        else:
-            target_time = generated_at + FORECAST_HORIZON
-            projected = project_available_bikes_from_trend(
-                current_bikes=current.available_bikes,
-                previous_bikes=previous.available_bikes,
-                current_at=current_at,
-                previous_at=previous_at,
-                target_time=target_time,
-                capacity=current.capacity,
-            )
-            forecast_method = "recent_net_inventory_trend"
 
         station_forecast.update(
             {
@@ -148,7 +137,7 @@ def build_station_forecasts(
                     projected,
                     current.capacity,
                 ),
-                "forecast_method": forecast_method,
+                "forecast_method": "recent_net_inventory_trend",
                 "forecast_status": "forecasted",
             }
         )
@@ -161,11 +150,6 @@ def get_station_inventory_forecast(
     db: Session,
     generated_at: datetime | None = None,
 ) -> dict[str, Any]:
-    from app.services.station_inventory_ml_service import (
-        get_station_inventory_model,
-        predict_station_inventory_bikes,
-    )
-
     generated_at = _as_utc(generated_at or datetime.now(timezone.utc))
     observation_model = StationInventoryObservation
 
@@ -202,43 +186,22 @@ def get_station_inventory_forecast(
         .all()
     )
 
-    model, model_metadata = get_station_inventory_model(db, generated_at)
-    ml_predictions = (
-        predict_station_inventory_bikes(
-            model,
-            latest_observations,
-            recent_observations,
-        )
-        if model is not None
-        else None
-    )
     stations = build_station_forecasts(
         latest_observations,
         recent_observations,
         generated_at,
-        ml_predictions=ml_predictions,
     )
     forecastable_count = sum(
         station["forecast_status"] == "forecasted"
         for station in stations
     )
-    ml_forecast_count = sum(
-        station["forecast_method"] == "station_inventory_ml"
-        for station in stations
-    )
     return {
         "status": "success" if forecastable_count else "insufficient_history",
-        "method": (
-            "station_inventory_ml"
-            if ml_forecast_count
-            else "recent_net_inventory_trend"
-        ),
+        "method": "recent_net_inventory_trend",
         "horizon_minutes": int(FORECAST_HORIZON.total_seconds() / 60),
         "generated_at": generated_at.isoformat(),
         "forecast_for": (generated_at + FORECAST_HORIZON).isoformat(),
-        "model": model_metadata,
         "station_count": len(stations),
         "forecastable_station_count": forecastable_count,
-        "ml_forecast_count": ml_forecast_count,
         "stations": stations,
     }

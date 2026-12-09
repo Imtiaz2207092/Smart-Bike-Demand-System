@@ -85,6 +85,38 @@ def test_model_comparison_flattens_dnn_predictions(tmp_path):
     assert 'একই holdout data' in html_report
 
 
+def test_training_chart_shows_start_to_final_values(tmp_path, monkeypatch):
+    from matplotlib.figure import Figure
+    from ml_engine.src.evaluation import _save_training_chart
+
+    captured_text = []
+
+    def capture_savefig(figure, *args, **kwargs):
+        captured_text.extend(
+            text.get_text()
+            for axis in figure.axes
+            for text in axis.texts
+        )
+
+    monkeypatch.setattr(Figure, "savefig", capture_savefig)
+    _save_training_chart(
+        {
+            "DNN": {
+                "loss": [53312.84, 1024.43],
+                "val_loss": [79119.63, 5584.32],
+            },
+            "XGBoost": {"validation_0": {"rmse": [216.40, 64.94]}},
+        },
+        str(tmp_path / "training_curves.png"),
+    )
+
+    assert (
+        "Start → Final\nTraining MSE: 53,312.84 → 1,024.43\n"
+        "Validation MSE: 79,119.63 → 5,584.32"
+    ) in captured_text
+    assert "Start → Final\nValidation RMSE: 216.40 → 64.94" in captured_text
+
+
 def test_shortage_surplus_and_recommendation():
     stations = pd.DataFrame([
         {'station_id': 'A', 'available_bikes': 5, 'predicted_demand': 18},

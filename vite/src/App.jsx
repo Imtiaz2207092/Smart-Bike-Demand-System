@@ -54,6 +54,24 @@ const forecastStatusLabels = {
 
 const EMPTY_STATION_FORECASTS = []
 const SIDEBAR_KEY = 'cycleflow.sidebarOpen'
+const FORECAST_TIME_ZONE = 'Asia/Dhaka'
+
+function getDhakaDateTimeInputValue(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: FORECAST_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date)
+  const values = Object.fromEntries(
+    parts.map(({ type, value }) => [type, value])
+  )
+
+  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`
+}
 
 function getInitialSidebarState() {
   try {
@@ -222,9 +240,7 @@ function StationCard({ station, forecast, forecastLoading, forecastError }) {
               </span>
             </div>
             <small className="station-forecast-method">
-              {forecast.forecast_method === 'station_inventory_ml'
-                ? 'ML MODEL - PRELIMINARY'
-                : 'TREND BASELINE'}
+              TREND BASELINE
             </small>
           </>
         ) : (
@@ -292,17 +308,21 @@ function App() {
   const [redistributionLoading, setRedistributionLoading] = useState(true)
   const [redistributionError, setRedistributionError] = useState('')
   const [redistributionSearch, setRedistributionSearch] = useState('')
-  const [forecastInput, setForecastInput] = useState({
-    datetime: '2026-10-30T08:00:00',
+  const [forecastMinDateTime, setForecastMinDateTime] = useState(
+    () => getDhakaDateTimeInputValue()
+  )
+  const [forecastDateTimeEdited, setForecastDateTimeEdited] = useState(false)
+  const [forecastInput, setForecastInput] = useState(() => ({
+    datetime: getDhakaDateTimeInputValue(new Date(Date.now() + 5 * 60 * 1000)),
     season: 4,
     holiday: 0,
     workingday: 1,
     weather: 1,
     temp: 20.5,
-    atemp: 24.24,
+    atemp: 24.2,
     humidity: 60,
     windspeed: 10,
-  })
+  }))
 
   const [forecastRedistribution, setForecastRedistribution] = useState(null)
   const [forecastRedistributionLoading, setForecastRedistributionLoading] = useState(false)
@@ -313,6 +333,24 @@ function App() {
   const [stationForecastQuality, setStationForecastQuality] = useState(null)
   const [stationForecastQualityLoading, setStationForecastQualityLoading] = useState(false)
   const [stationForecastQualityError, setStationForecastQualityError] = useState('')
+
+  useEffect(() => {
+    const refreshMinimumDateTime = () => {
+      const now = new Date()
+      setForecastMinDateTime(getDhakaDateTimeInputValue(now))
+      if (!forecastDateTimeEdited) {
+        setForecastInput((previous) => ({
+          ...previous,
+          datetime: getDhakaDateTimeInputValue(
+            new Date(now.getTime() + 5 * 60 * 1000)
+          ),
+        }))
+      }
+    }
+    const intervalId = window.setInterval(refreshMinimumDateTime, 30000)
+
+    return () => window.clearInterval(intervalId)
+  }, [forecastDateTimeEdited])
 
   useEffect(() => {
     const sectionIds = ['overview', 'forecast', 'stations', 'redistribution', 'model-comparison']
@@ -576,7 +614,7 @@ function App() {
           >
             <span className="brand-mark"><Bike size={23} strokeWidth={2.1} /></span>
             <span className="brand-copy">
-              <strong>Cycleflow</strong>
+              <strong>CycleFlow</strong>
               <small>URBAN MOBILITY INTELLIGENCE</small>
             </span>
           </a>
@@ -983,19 +1021,7 @@ function App() {
             <div className="station-forecast-summary" role={stationForecastError ? 'alert' : 'status'}>
               <div>
                 <strong>One-hour station outlook</strong>
-                <span>
-                  {stationForecastLoading
-                    ? 'Loading forecast model status'
-                    : stationForecastError
-                      ? 'Forecast model status unavailable'
-                      : stationForecast?.method === 'station_inventory_ml'
-                        ? 'Shared station-level ML model - preliminary'
-                        : stationForecast?.model?.status === 'ready'
-                          ? 'Trend fallback - ML model is ready'
-                          : stationForecast?.model?.status === 'insufficient_training_samples'
-                            ? 'Trend baseline - collecting more complete training samples'
-                            : 'Trend baseline - ML model requires more station history'}
-                </span>
+                <span>One-hour projection from recent station inventory trend</span>
               </div>
               {stationForecastError ? (
                 <p>{stationForecastError}</p>
@@ -1018,14 +1044,6 @@ function App() {
                     hour: '2-digit',
                     minute: '2-digit',
                   })}
-                </small>
-              )}
-              {stationForecast?.model?.status === 'ready' && !stationForecastLoading && (
-                <small>
-                  Preliminary ML validation MAE: {formatMetric(stationForecast.model.validation_mae_bikes, 2)} bikes
-                  {' '}vs trend {formatMetric(stationForecast.model.trend_baseline_mae_bikes, 2)} ·
-                  {' '}{stationForecast.model.training_sample_count} train /
-                  {' '}{stationForecast.model.validation_sample_count} validation samples
                 </small>
               )}
             </div>
@@ -1252,14 +1270,19 @@ function App() {
                         <input
                           type="datetime-local"
                           value={forecastInput.datetime}
+                          min={forecastMinDateTime}
                           onChange={(event) =>
-                            setForecastInput((previous) => ({
-                              ...previous,
-                              datetime: event.target.value,
-                            }))
+                            {
+                              setForecastDateTimeEdited(true)
+                              setForecastInput((previous) => ({
+                                ...previous,
+                                datetime: event.target.value,
+                              }))
+                            }
                           }
                           required
                         />
+                        <small>Choose now or a future time. Station inventory is based on the latest available data.</small>
                       </label>
                     </div>
                   </section>
@@ -1274,8 +1297,10 @@ function App() {
                         ['season', 'Season', [
                           ['1', 'Spring'],
                           ['2', 'Summer'],
-                          ['3', 'Fall'],
-                          ['4', 'Winter'],
+                          ['3', 'Winter'],
+                          ['4', 'Autumn'],
+                          ['5', 'Late Autumn'],
+                          ['6', 'Rainy'],
                         ]],
                         ['holiday', 'Holiday', [
                           ['0', 'No'],
@@ -1286,10 +1311,12 @@ function App() {
                           ['1', 'Yes'],
                         ]],
                         ['weather', 'Weather', [
-                          ['1', 'Clear or partly cloudy'],
-                          ['2', 'Mist or cloudy'],
-                          ['3', 'Light rain or snow'],
-                          ['4', 'Heavy rain or snow'],
+                          ['1', 'Clear'],
+                          ['2', 'Partly cloudy'],
+                          ['3', 'Mist or cloudy'],
+                          ['4', 'Light rain'],
+                          ['5', 'Heavy rain'],
+                          ['6', 'Heat wave']
                         ]],
                       ].map(([name, label, options]) => (
                         <label className="forecast-field" key={name}>
@@ -1311,8 +1338,8 @@ function App() {
                         </label>
                       ))}
                       {[
-                        ['temp', 'Temperature (°C)', 0, 56, 0.1, 'Raw training-data value, 0 to 56 °C'],
-                        ['atemp', 'Feels-like temperature (°C)', 0, 60, 0.1, 'Raw training-data value, 0 to 60 °C'],
+                        ['temp', 'Temperature (°C)', -30, 57, 0.1, 'Raw training-data value, -30 to 57 °C'],
+                        ['atemp', 'Feels-like temperature (°C)', -37, 63, 0.1, 'Raw training-data value, -37 to 63 °C'],
                         ['humidity', 'Humidity', 0, 100, 1, '0 to 100'],
                         ['windspeed', 'Wind speed', 0, 60, 0.1, 'Raw training-data value, 0 to 60'],
                       ].map(([name, label, min, max, step, hint]) => (
